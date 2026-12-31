@@ -64,7 +64,7 @@ For each main component, the algorithm lives once at `src/generators/<comp>.js` 
 
 ### `race(streams, options)`
 
-**Control flow:** opportunistic. All N streams have a pull in flight at any moment; `Promise.race` selects whichever resolves first. The resolved stream's value is emitted and its pull restarted. No buffering across rounds.
+**Control flow:** opportunistic. Each live stream has at most one pull in flight or ready to emit. Each pull registers one settlement handler; ready results are consumed in settlement order, and a source is pulled again only after its value is emitted. This bounds pending reactions and ready results by the number of inputs, even when one input stays idle.
 
 **Output cardinality:** total of all input streams' lengths. Order is non-deterministic — depends on how the input streams' data events interleave in the event loop.
 

@@ -93,7 +93,7 @@ Returns: an object-mode `Readable` emitting one value per round (`items[pos].ite
 
 ### `race(streams[, options])`
 
-Emit-as-ready. All N streams have a pull in flight; `Promise.race` selects whichever resolves first; restart the pull on that stream.
+Emit-as-ready. Each live stream has at most one pending or ready pull. Each pull registers one settlement handler; ready values are emitted in settlement order, then their source is pulled again.
 
 Arguments:
 - `streams` — non-empty array of object-mode Readable streams. Throws `TypeError` if missing/empty.

@@ -178,7 +178,7 @@ select([s1, s2], {
 
 ### `race(streams[, options])`
 
-Emit-as-ready. All N streams have a pull in flight; `Promise.race` selects whichever resolves first; emit that value and restart the pull on that stream. No buffering across rounds. Natural fit for merging live event streams where the output should not be bounded by the slowest source.
+Emit-as-ready. Each live stream has at most one pending or ready pull. Each pull registers one settlement handler; ready values are emitted in settlement order, then their source is pulled again. Pending reactions and ready results stay bounded by the number of inputs. Natural fit for merging live event streams where the output should not be bounded by the slowest source.
 
 Signature:
 

@@ -10,33 +10,43 @@ const raceGen = (pullers, _options) => {
   const n = pullers.length;
 
   return async function* generator() {
-    // Each entry in pendingPulls is either:
-    //   - a Promise resolving to {value, done, index}, or
-    //   - null (the source stream has ended and won't be raced again).
-    const pendingPulls = new Array(n);
+    // Re-racing an idle promise retains a new reaction for every other
+    // source's value. Subscribe once per pull; at most one result per source
+    // can wait here because a source is only restarted after its value yields.
+    const ready = [];
     let liveCount = n;
-    const tagWithIndex = i => r => {
-      r.index = i;
-      return r;
+    let active = true;
+    let resume;
+    const settle = result => {
+      if (!active) return;
+      ready.push(result);
+      if (resume) {
+        resume();
+        resume = undefined;
+      }
     };
-    for (let i = 0; i < n; ++i) {
-      pendingPulls[i] = pullers[i].next().then(tagWithIndex(i));
-    }
+    const pull = index =>
+      pullers[index].next().then(
+        result => settle({index, result}),
+        error => settle({failed: true, error})
+      );
 
     try {
+      for (let i = 0; i < n; ++i) pull(i);
       while (liveCount > 0) {
-        // Race only the still-live pulls. The filter allocates one array per
-        // round; cheap for typical N, and bounded by I/O cadence anyway.
-        const r = await Promise.race(pendingPulls.filter(p => p !== null));
-        if (r.done) {
-          pendingPulls[r.index] = null;
+        if (!ready.length) await new Promise(resolve => (resume = resolve));
+        const r = ready.shift();
+        if (r.failed) throw r.error;
+        if (r.result.done) {
           --liveCount;
         } else {
-          yield r.value;
-          pendingPulls[r.index] = pullers[r.index].next().then(tagWithIndex(r.index));
+          yield r.result.value;
+          pull(r.index);
         }
       }
     } finally {
+      active = false;
+      ready.length = 0;
       for (let i = 0; i < n; ++i) {
         if (typeof pullers[i]?.return == 'function') pullers[i].return();
       }
